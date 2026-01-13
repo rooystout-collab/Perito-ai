@@ -1,0 +1,152 @@
+📁 ai-perito/
+├── package.json
+├── next.config.js
+├── pages/
+│   ├── index.js
+│   └── api/
+│       ├── chat.js
+│       └── image.js
+├── styles/
+│   └── globals.css
+└── public/
+
+
+========================
+package.json
+========================
+{
+  "name": "ai-perito",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "14.1.0",
+    "react": "18.2.0",
+    "react-dom": "18.2.0",
+    "openai": "^4.28.0"
+  }
+}
+
+========================
+next.config.js
+========================
+/** @type {import('next').NextConfig} */
+const nextConfig = { reactStrictMode: true };
+module.exports = nextConfig;
+
+========================
+pages/index.js
+========================
+import { useState } from "react";
+
+export default function Home() {
+  const [mode, setMode] = useState("chat");
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState([]);
+  const [image, setImage] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  async function sendChat() {
+    if (!input) return;
+    const newMessages = [...messages, { role: "user", content: input }];
+    setMessages(newMessages);
+    setInput("");
+    setLoading(true);
+
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: newMessages })
+    });
+
+    const data = await res.json();
+    setMessages([...newMessages, { role: "ai", content: data.reply }]);
+    setLoading(false);
+  }
+
+  async function generateImage() {
+    if (!input) return;
+    setLoading(true);
+    setImage(null);
+
+    const res = await fetch("/api/image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: input })
+    });
+
+    const data = await res.json();
+    setImage(data.url);
+    setLoading(false);
+  }
+
+  return (
+    <main style={{ padding: 20, fontFamily: "sans-serif" }}>
+      <h1>AI Perito</h1>
+      <button onClick={() => setMode("chat")}>Chat</button>
+      <button onClick={() => setMode("image")}>Image</button>
+
+      {mode === "chat" && (
+        <div>
+          <div style={{ minHeight: 200, border: "1px solid #ccc", margin: "10px 0", padding: 10 }}>
+            {messages.map((m, i) => (
+              <div key={i}><b>{m.role}:</b> {m.content}</div>
+            ))}
+            {loading && <div>AI typing...</div>}
+          </div>
+          <input value={input} onChange={e => setInput(e.target.value)} />
+          <button onClick={sendChat}>Send</button>
+        </div>
+      )}
+
+      {mode === "image" && (
+        <div>
+          <input value={input} onChange={e => setInput(e.target.value)} />
+          <button onClick={generateImage}>Generate</button>
+          {loading && <div>Generating...</div>}
+          {image && <img src={image} width={300} />}
+        </div>
+      )}
+    </main>
+  );
+}
+
+========================
+pages/api/chat.js
+========================
+import OpenAI from "openai";
+
+export default async function handler(req, res) {
+  try {
+    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+    const completion = await client.chat.completions.create({
+      model: "gpt-4o-mini",
+      messages: req.body.messages
+    });
+    res.status(200).json({ reply: completion.choices[0].message.content });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+}
+
+========================
+pages/api/image.js
+========================
+import OpenAI from "openai";
+
+export default async function handler(req, res) {
+  try {
+    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+    const img = await client.images.generate({
+      model: "gpt-image-1",
+      prompt: req.body.prompt,
+      size: "512x512"
+    });
+    res.status(200).json({ url: img.data[0].url });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+}
